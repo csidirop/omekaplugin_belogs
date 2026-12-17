@@ -16,6 +16,17 @@ pre.full {
     max-height: calc(100vh - 200px);
 }
 
+.belogs-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5em;
+    align-items: baseline;
+}
+
+.belogs-actions form {
+    margin: 0;
+}
+
 div.set {
     border: 1px solid #d8d8d8;
     padding: 0px 15px 0px 15px;

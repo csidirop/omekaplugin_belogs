@@ -8,6 +8,8 @@
 - Supports Omeka Classic logs aswell as apache2 logs
 
 ## Installation
+Requires Omeka Classic 2.2.2 or later for session CSRF protection.
+
 1. Clone or download this repository to your local system.
 2. Upload the plugin folder to the `/plugins` directory of your Omeka Classic installation.
 3. Install the plugin via the Omeka plugin panel.
@@ -21,6 +23,7 @@
 
 ## Usage
 1. After configuration, navigate to the **Backend Logs** section in the Omeka backend panel.
+2. Clear, trim, and test operations submit protected POST forms. Clearing a single log or all logs opens a confirmation page; choose **Cancel** to return without clearing anything.
 
 ## Contributing
 
@@ -37,6 +40,7 @@ Contributions are welcome! Please feel free to submit a pull request or open an 
 - [x] Check if logging is active
 - [x] Option to clear and/or trim logs (-> done in #5e85850 and #9ed3aa6 )
 - [ ] Coloring?
+- [x] Switch to POST for clear/trim/test
 
 
 ## License

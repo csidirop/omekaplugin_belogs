@@ -15,6 +15,7 @@ class BackendLogs_IndexController extends Omeka_Controller_AbstractActionControl
      */
     public function indexAction(): void
     {
+        $this->view->csrf = new Omeka_Form_SessionCsrf;
         foreach ((array)json_decode(get_option('belogs_logPaths')) as $option => $path) {
             $this->getLog($path, $option);
         }
@@ -55,6 +56,7 @@ class BackendLogs_IndexController extends Omeka_Controller_AbstractActionControl
      */
     public function viewAction()
     {
+        $this->view->csrf = new Omeka_Form_SessionCsrf;
         $logName = $this->getRequest()->getParam('log');
         $filename = ((array)json_decode(get_option('belogs_logPaths')))[$logName] ;
         $this->getLog($filename, $logName);
@@ -66,6 +68,10 @@ class BackendLogs_IndexController extends Omeka_Controller_AbstractActionControl
      * @return void
      */
     public function clearLogsAction(): void {
+        if (!$this->validateLogRequest() || !$this->confirmLogClear(true)) {
+            return;
+        }
+
         $paths = (array)json_decode(get_option('belogs_logPaths'),true);
         foreach ($paths as $name => $path) {
             $this->trimLog($path, $name, 0,0);
@@ -80,7 +86,14 @@ class BackendLogs_IndexController extends Omeka_Controller_AbstractActionControl
      * @return void
      */
     public function clearLogAction(): void {
-        $logName = $this->getRequest()->getParam('log');
+        if (!$this->validateLogRequest()) {
+            return;
+        }
+
+        $logName = $this->getPostedLogName();
+        if (!$this->confirmLogClear(false, $logName)) {
+            return;
+        }
         
         $paths = (array)json_decode(get_option('belogs_logPaths'),true);
         $this->trimLog($paths[$logName], $logName, 0,0);
@@ -94,6 +107,10 @@ class BackendLogs_IndexController extends Omeka_Controller_AbstractActionControl
      * @return void
      */
     public function trimLogsAction(): void {
+        if (!$this->validateLogRequest()) {
+            return;
+        }
+
         // $len = $this->getRequest()->getParam('len'); //TODO
         $paths = (array)json_decode(get_option('belogs_logPaths'),true);
         foreach ($paths as $name => $path) {
@@ -109,7 +126,11 @@ class BackendLogs_IndexController extends Omeka_Controller_AbstractActionControl
      * @return void
      */
     public function trimLogAction(): void {
-        $logName = $this->getRequest()->getParam('log');
+        if (!$this->validateLogRequest()) {
+            return;
+        }
+
+        $logName = $this->getPostedLogName();
         
         $paths = (array)json_decode(get_option('belogs_logPaths'),true);
         $this->trimLog($paths[$logName], $logName, 25);
@@ -188,7 +209,11 @@ class BackendLogs_IndexController extends Omeka_Controller_AbstractActionControl
      * @return void
      */
     public function testLogAction(): void {
-        $logName = $this->getRequest()->getParam('log');
+        if (!$this->validateLogRequest()) {
+            return;
+        }
+
+        $logName = $this->getPostedLogName();
         
         if($logName === "omekaLogFile") {
             // debug("TEST debug message: $logName");
@@ -205,6 +230,56 @@ class BackendLogs_IndexController extends Omeka_Controller_AbstractActionControl
         }
 
         $this->_helper->redirector('view', 'index', null, ['log' => $logName]);
+    }
+
+    /**
+     * Reject unsafe requests before reading or modifying logs.
+     */
+    private function validateLogRequest(): bool
+    {
+        if (!$this->getRequest()->isPost()) {
+            $this->getResponse()->setHeader('Allow', 'POST', true);
+            $this->_forward('method-not-allowed', 'error', 'default');
+            return false;
+        }
+
+        $post = $this->getRequest()->getPost();
+        $csrf = new Omeka_Form_SessionCsrf;
+        if (!isset($post['csrf_token']) || !is_string($post['csrf_token']) || !$csrf->isValid($post)) {
+            throw new Omeka_Controller_Exception_403(__('Invalid security token. Reload the log page and try again.'));
+        }
+
+        return true;
+    }
+
+    /**
+     * Accept log targets only from the protected POST body.
+     */
+    private function getPostedLogName(): string
+    {
+        $logName = $this->getRequest()->getPost('log');
+        $paths = (array)json_decode(get_option('belogs_logPaths'), true);
+        if (!is_string($logName) || !array_key_exists($logName, $paths)) {
+            throw new Omeka_Controller_Exception_404(__('Log not found.'));
+        }
+
+        return $logName;
+    }
+
+    /**
+     * Show a confirmation page before clearing either one log or all logs.
+     */
+    private function confirmLogClear($allLogs, $logName = null): bool
+    {
+        if ($this->getRequest()->getPost('confirm') === '1') {
+            return true;
+        }
+
+        $this->view->csrf = new Omeka_Form_SessionCsrf;
+        $this->view->clearAll = $allLogs;
+        $this->view->logName = $logName;
+        $this->render('clear-confirm');
+        return false;
     }
 }
 ?>

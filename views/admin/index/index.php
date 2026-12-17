@@ -12,9 +12,15 @@
 <h2>Overview</h2>
 <p>Here you can view various omeka related logs.</p>
 
-<div>
-    <a class="button red" href="<?php echo url('backend-logs/index/clear-logs'); ?>">Clear All Logs</a>
-    <a class="button red" href="<?php echo url('backend-logs/index/trim-logs'); ?>"><?php echo __('Trim Logs (to 25)'); ?></a>
+<div class="belogs-actions">
+    <form method="post" action="<?php echo html_escape(url('backend-logs/index/clear-logs')); ?>">
+        <?php echo $this->csrf; ?>
+        <button type="submit" class="red"><?php echo __('Clear All Logs'); ?></button>
+    </form>
+    <form method="post" action="<?php echo html_escape(url('backend-logs/index/trim-logs')); ?>">
+        <?php echo $this->csrf; ?>
+        <button type="submit" class="red"><?php echo __('Trim Logs (to 25)'); ?></button>
+    </form>
 </div>
 
 <div>
