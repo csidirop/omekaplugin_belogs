@@ -24,7 +24,7 @@ This roadmap captures the repository review from 2026-12-17. Prioritize safe log
 - [x] Check write results and handle partial writes or failures.
 - [x] Preserve blank lines and multiline log content when trimming.
 - [x] Clear files to zero bytes rather than leaving a newline.
-- [ ] Prefer server-managed log rotation for Apache logs. Define which application logs the plugin may safely maintain, accounting for concurrent writers that do not honor advisory locks.
+- [x] Prefer server-managed log rotation for Apache logs. Define which application logs the plugin may safely maintain, accounting for concurrent writers that do not honor advisory locks.
 
 **Reason:** The current trim routine opens files with `w` before locking, so a failed lock can still leave a truncated file. It also removes blank lines and does not check the write result.
 
@@ -32,7 +32,9 @@ This roadmap captures the repository review from 2026-12-17. Prioritize safe log
 
 **Validation:** Use temporary files to verify trimming, empty files, multiline entries, permission failures, write failures, and contention. Failure paths must not silently erase content or report success.
 
-**File safety completed 2026-12-17:** Replaced in-place truncation with a fully written and flushed temporary replacement under a nonblocking lock. Retained bytes, Unix ownership and permissions are preserved; clear operations produce zero bytes. Failed preparation leaves the original intact. Filesystem fault and permission checks are in `tests/maintenance.php`; controller error-reporting checks extend `tests/security.php`. Apache exclusions and the required writer acknowledgment remain pending a separate workflow change. Writers must be paused before using the replacement routine.
+**File safety completed 2026-12-17:** Replaced in-place truncation with a fully written and flushed temporary replacement under a nonblocking lock. Retained bytes, Unix ownership and permissions are preserved; clear operations produce zero bytes. Failed preparation leaves the original intact. Filesystem fault and permission checks are in `tests/maintenance.php`; controller error-reporting checks extend `tests/security.php`. Writers must be paused before using the replacement routine.
+
+**Workflow completed 2026-12-18:** Apache logs are excluded from maintenance, including configured path aliases. Omeka application log maintenance requires explicit acknowledgment that all writers are paused, because Omeka's logger does not honor advisory locks. Observed concurrent writes or rotation cause an abort. Controller policy and rendered-form checks are in `tests/security.php`.
 
 ## 3. Bound log reads
 

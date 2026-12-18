@@ -23,11 +23,13 @@ Requires Omeka Classic 2.2.2 or later for session CSRF protection.
 
 ## Usage
 1. After configuration, navigate to the **Backend Logs** section in the Omeka backend panel.
-2. Clear, trim, and test operations submit protected POST forms. Clearing a single log or all logs opens a confirmation page; choose **Cancel** to return without clearing anything.
+2. Clear, trim, and test operations submit protected POST forms. Clearing the application log opens a confirmation page; choose **Cancel** to return without clearing anything.
 
 ## Log maintenance
 
-Pause all log writers before clearing or trimming. Advisory locks cannot stop writers that do not honor locks, including Omeka's default logger. Use server-managed rotation for logs that must remain active, especially Apache logs.
+Only the configured Omeka application log (`omekaLogFile`) can be cleared or trimmed. Apache logs use server-managed rotation; the overview's maintenance actions exclude them. Configuring the Omeka path to alias a configured Apache file does not enable maintenance of that file.
+
+Before clearing or trimming, pause **all** writers to the application log and acknowledge this in the form. For Omeka's built-in logger, disable both `log.errors` and `log.sql`, pause background jobs that write to the file, and allow existing requests to finish before proceeding. Restore logging after maintenance. The plugin cannot verify that writers are stopped: Omeka's default logger does not honor advisory file locks. Use server-managed rotation when logging must remain active.
 
 Maintenance locks the original without truncating it, prepares a private replacement in the same directory, checks reads, writes and flushes, and preserves Unix ownership, group and permissions before replacing the original. The file and its directory must be writable, and the web process must be able to preserve ownership and group. Missing files, symbolic links and stream URLs are rejected. Contention and observed writes or rotation abort the operation. Failed preparation leaves the original intact; maintenance errors appear in the UI without being written back into the target log.
 

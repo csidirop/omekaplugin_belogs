@@ -150,7 +150,7 @@ try {
             resetLogs();
             $before = snapshot();
             $controller = securityController($method, [
-                'csrf_token' => $token, 'log' => 'omekaLogFile', 'confirm' => '1',
+                'csrf_token' => $token, 'log' => 'omekaLogFile', 'confirm' => '1', 'writers_paused' => '1',
             ]);
             $controller->{$action . 'Action'}();
             check($controller->getRequest()->getActionName() === 'method-not-allowed', "$action accepted $method.");
@@ -163,7 +163,7 @@ try {
         foreach ([null, '', 'wrong-token', ['unexpected'], 123] as $invalidToken) {
             resetLogs();
             $before = snapshot();
-            $post = ['log' => 'omekaLogFile', 'confirm' => '1'];
+            $post = ['log' => 'omekaLogFile', 'confirm' => '1', 'writers_paused' => '1'];
             if ($invalidToken !== null) {
                 $post['csrf_token'] = $invalidToken;
             }
@@ -186,7 +186,7 @@ try {
         resetLogs();
         $before = snapshot();
         $controller = securityController('POST', [
-            'csrf_token' => $token, 'log' => 'omekaLogFile', 'confirm' => '1',
+            'csrf_token' => $token, 'log' => 'omekaLogFile', 'confirm' => '1', 'writers_paused' => '1',
         ]);
         try {
             $controller->{$action . 'Action'}();
@@ -208,16 +208,17 @@ try {
         checkForms($controller->rendered, [$route], $token);
         $xpath = formsIn($controller->rendered);
         check($xpath->query('//input[@name="confirm" and @value="1"]')->length === 1, 'Confirmation form missing marker.');
+        check($xpath->query('//input[@name="writers_paused" and @value="1" and @required]')->length === 1,
+            'Confirmation must require acknowledgment that writers are paused.');
         check($xpath->query('//a[text()="Cancel"]')->length === 1, 'Confirmation page missing Cancel.');
         if ($action === 'clearLog') {
             check($xpath->query('//input[@name="log" and @value="omekaLogFile"]')->length === 1, 'Confirmation lost its target.');
         }
-        $controller = securityController('POST', $post + ['confirm' => '1']);
+        $controller = securityController('POST', $post + ['confirm' => '1', 'writers_paused' => '1']);
         $controller->{$action . 'Action'}();
         $after = snapshot();
         check($after['omekaLogFile'] === '', 'Confirmed clear did not clear the selected log to zero bytes.');
-        check($action === 'clearLogs' ? $after['apacheErrorLogFile'] === '' : $after['apacheErrorLogFile'] === $before['apacheErrorLogFile'],
-            'Confirmed clear modified the wrong logs.');
+        check($after['apacheErrorLogFile'] === $before['apacheErrorLogFile'], 'Confirmed clear modified a server log.');
         check($controller->helpers->messages[0][1] === 'success', 'Confirmed clear did not report success.');
         check(count($controller->helpers->redirects) === 1, 'Confirmed clear did not redirect.');
     }
@@ -225,15 +226,14 @@ try {
     foreach (['trimLog', 'trimLogs'] as $action) {
         resetLogs();
         $before = snapshot();
-        $controller = securityController('POST', ['csrf_token' => $token, 'log' => 'omekaLogFile']);
+        $controller = securityController('POST', ['csrf_token' => $token, 'log' => 'omekaLogFile', 'writers_paused' => '1']);
         // A conflicting query/route target must not override the POST target.
         $controller->getRequest()->setParam('log', 'apacheErrorLogFile');
         $controller->{$action . 'Action'}();
         $after = snapshot();
         check(substr_count($after['omekaLogFile'], "\n") === 25 && strpos($after['omekaLogFile'], 'line 6') !== false,
             'Valid trim did not retain the last 25 lines.');
-        check($action === 'trimLogs' ? substr_count($after['apacheErrorLogFile'], "\n") === 25 : $after['apacheErrorLogFile'] === $before['apacheErrorLogFile'],
-            'Trim modified the wrong logs.');
+        check($after['apacheErrorLogFile'] === $before['apacheErrorLogFile'], 'Trim modified a server log.');
         check($controller->helpers->messages[0][1] === 'success', 'Valid trim did not report success.');
     }
 
@@ -252,7 +252,7 @@ try {
         foreach ([null, 'unknown', ['omekaLogFile']] as $logName) {
             resetLogs();
             $before = snapshot();
-            $controller = securityController('POST', ['csrf_token' => $token, 'log' => $logName, 'confirm' => '1']);
+            $controller = securityController('POST', ['csrf_token' => $token, 'log' => $logName, 'confirm' => '1', 'writers_paused' => '1']);
             try {
                 $controller->{$action . 'Action'}();
                 throw new RuntimeException('Invalid log target accepted.');
@@ -260,6 +260,54 @@ try {
                 check(snapshot() === $before, 'Invalid target changed a log.');
             }
         }
+    }
+
+    // A valid token is insufficient without the explicit paused-writer acknowledgment.
+    foreach (['clearLog', 'clearLogs', 'trimLog', 'trimLogs'] as $action) {
+        foreach ([null, '0', ['1']] as $paused) {
+            resetLogs();
+            $before = snapshot();
+            $controller = securityController('POST', [
+                'csrf_token' => $token, 'log' => 'omekaLogFile', 'confirm' => '1', 'writers_paused' => $paused,
+            ]);
+            try {
+                $controller->{$action . 'Action'}();
+                throw new RuntimeException('Maintenance accepted missing or malformed writer acknowledgment.');
+            } catch (Omeka_Controller_Exception_403 $e) {
+                check(snapshot() === $before && !$controller->helpers->messages, 'Unacknowledged maintenance changed a log or reported success.');
+            }
+        }
+    }
+
+    foreach (['clearLog', 'trimLog'] as $action) {
+        resetLogs();
+        $before = snapshot();
+        $controller = securityController('POST', [
+            'csrf_token' => $token, 'log' => 'apacheErrorLogFile', 'confirm' => '1', 'writers_paused' => '1',
+        ]);
+        try {
+            $controller->{$action . 'Action'}();
+            throw new RuntimeException('Server log maintenance was allowed.');
+        } catch (Omeka_Controller_Exception_403 $e) {
+            check(snapshot() === $before, 'Rejected server log maintenance changed a log.');
+        }
+    }
+
+    // Configuring the Omeka key to point at a server log cannot bypass the policy.
+    $applicationPath = $testPaths['omekaLogFile'];
+    $aliasPath = $applicationPath . '.alias';
+    link($testPaths['apacheErrorLogFile'], $aliasPath);
+    try {
+        foreach ([$testPaths['apacheErrorLogFile'], $aliasPath] as $alias) {
+            $testPaths['omekaLogFile'] = $alias;
+            $before = snapshot();
+            $controller = securityController('POST', ['csrf_token' => $token, 'confirm' => '1', 'writers_paused' => '1']);
+            $controller->clearLogsAction();
+            check(snapshot() === $before && $controller->helpers->messages[0][1] === 'error', 'Server log alias bypassed the policy.');
+        }
+    } finally {
+        $testPaths['omekaLogFile'] = $applicationPath;
+        unlink($aliasPath);
     }
 
     // Maintenance errors must not be reported as success or written into logs.
@@ -274,7 +322,7 @@ try {
         }
         try {
             $controller = securityController('POST', [
-                'csrf_token' => $token, 'log' => 'omekaLogFile', 'confirm' => '1',
+                'csrf_token' => $token, 'log' => 'omekaLogFile', 'confirm' => '1', 'writers_paused' => '1',
             ]);
             $controller->{$action . 'Action'}();
             check(snapshot() === $before, 'Failed maintenance changed a log.');
@@ -288,7 +336,7 @@ try {
     $applicationPath = $testPaths['omekaLogFile'];
     $testPaths['omekaLogFile'] = $applicationPath . '.missing';
     try {
-        $controller = securityController('POST', ['csrf_token' => $token, 'log' => 'omekaLogFile']);
+        $controller = securityController('POST', ['csrf_token' => $token, 'log' => 'omekaLogFile', 'writers_paused' => '1']);
         $controller->trimLogAction();
         check(!file_exists($testPaths['omekaLogFile']) && $controller->helpers->messages[0][1] === 'error',
             'Missing application log was created or reported as a successful trim.');
@@ -308,6 +356,13 @@ try {
     checkForms($html, ['clear-log', 'trim-log', 'test-log'], $token);
     check(formsIn($html)->query('//form/input[@name="log" and @value="omekaLogFile"]')->length === 3,
         'Single-log forms must preserve their target.');
+    check(formsIn($html)->query('//form//input[@name="writers_paused" and @required]')->length === 1,
+        'Trimming must require acknowledgment that writers are paused.');
+
+    $controller = securityController('GET', []);
+    $controller->getRequest()->setParam('log', 'apacheErrorLogFile');
+    $controller->viewAction();
+    checkForms($controller->view->render('index/view.php'), ['test-log'], $token);
 } finally {
     ini_set('error_log', $oldErrorLog);
     foreach ($testPaths as $path) {

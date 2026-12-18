@@ -18,6 +18,7 @@ class BackendLogs_IndexController extends Omeka_Controller_AbstractActionControl
     public function indexAction(): void
     {
         $this->view->csrf = new Omeka_Form_SessionCsrf;
+        $this->view->maintenanceLogs = $this->getMaintainableLogs();
         foreach ((array)json_decode(get_option('belogs_logPaths')) as $option => $path) {
             $this->getLog($path, $option);
         }
@@ -59,13 +60,14 @@ class BackendLogs_IndexController extends Omeka_Controller_AbstractActionControl
     public function viewAction()
     {
         $this->view->csrf = new Omeka_Form_SessionCsrf;
+        $this->view->maintenanceLogs = $this->getMaintainableLogs();
         $logName = $this->getRequest()->getParam('log');
         $filename = ((array)json_decode(get_option('belogs_logPaths')))[$logName] ;
         $this->getLog($filename, $logName);
     }
 
     /**
-     * Clears all logs
+     * Clears application logs eligible for maintenance; server logs are excluded.
      * 
      * @return void
      */
@@ -73,10 +75,14 @@ class BackendLogs_IndexController extends Omeka_Controller_AbstractActionControl
         if (!$this->validateLogRequest() || !$this->confirmLogClear(true)) {
             return;
         }
+        $this->requirePausedWriters();
 
-        $paths = (array)json_decode(get_option('belogs_logPaths'),true);
+        $paths = $this->getMaintainableLogs();
         foreach ($paths as $name => $path) {
             $this->trimLog($path, $name, 0);
+        }
+        if (!$paths) {
+            $this->_helper->flashMessenger(__('No application log is configured for maintenance.'), 'error');
         }
 
         $this->_helper->redirector('index', 'index');
@@ -92,10 +98,11 @@ class BackendLogs_IndexController extends Omeka_Controller_AbstractActionControl
             return;
         }
 
-        $logName = $this->getPostedLogName();
+        $logName = $this->getPostedMaintenanceLogName();
         if (!$this->confirmLogClear(false, $logName)) {
             return;
         }
+        $this->requirePausedWriters();
         
         $paths = (array)json_decode(get_option('belogs_logPaths'),true);
         $this->trimLog($paths[$logName], $logName, 0);
@@ -104,7 +111,7 @@ class BackendLogs_IndexController extends Omeka_Controller_AbstractActionControl
     }
 
     /**
-     * Trims all logs
+     * Trims application logs eligible for maintenance; server logs are excluded.
      * 
      * @return void
      */
@@ -112,11 +119,14 @@ class BackendLogs_IndexController extends Omeka_Controller_AbstractActionControl
         if (!$this->validateLogRequest()) {
             return;
         }
+        $this->requirePausedWriters();
 
-        // $len = $this->getRequest()->getParam('len'); //TODO
-        $paths = (array)json_decode(get_option('belogs_logPaths'),true);
+        $paths = $this->getMaintainableLogs();
         foreach ($paths as $name => $path) {
             $this->trimLog($path, $name, 25);
+        }
+        if (!$paths) {
+            $this->_helper->flashMessenger(__('No application log is configured for maintenance.'), 'error');
         }
 
         $this->_helper->redirector('index', 'index');
@@ -132,7 +142,8 @@ class BackendLogs_IndexController extends Omeka_Controller_AbstractActionControl
             return;
         }
 
-        $logName = $this->getPostedLogName();
+        $this->requirePausedWriters();
+        $logName = $this->getPostedMaintenanceLogName();
         
         $paths = (array)json_decode(get_option('belogs_logPaths'),true);
         $this->trimLog($paths[$logName], $logName, 25);
@@ -155,6 +166,53 @@ class BackendLogs_IndexController extends Omeka_Controller_AbstractActionControl
                 ($maxLines === 0 ? __('Not cleared: ') : __('Not trimmed: ')) . $name . ' — ' . $e->getMessage(),
                 'error'
             );
+        }
+    }
+
+    /**
+     * Only the configured Omeka application log may be maintained here.
+     * Exclude paths that alias configured Apache logs, including hard links.
+     */
+    private function getMaintainableLogs(): array
+    {
+        $paths = (array)json_decode(get_option('belogs_logPaths'), true);
+        $path = $paths['omekaLogFile'] ?? null;
+        if (!is_string($path) || $path === '' || strpos($path, "\0") !== false || strpos($path, '://') !== false) {
+            return [];
+        }
+        $resolved = realpath($path);
+        if ($resolved !== false && strpos($resolved, '/var/log/apache2/') === 0) {
+            return [];
+        }
+        $applicationStat = @stat($path);
+        foreach (['apacheErrorLogFile', 'apacheAccessLogFile', 'apacheOtherVHALogFile'] as $name) {
+            $serverPath = $paths[$name] ?? null;
+            if (!is_string($serverPath) || $serverPath === '' || strpos($serverPath, "\0") !== false || strpos($serverPath, '://') !== false) {
+                continue;
+            }
+            $serverStat = @stat($serverPath);
+            if ($path === $serverPath || ($applicationStat !== false && $serverStat !== false
+                && $applicationStat['dev'] === $serverStat['dev'] && $applicationStat['ino'] === $serverStat['ino'])) {
+                return [];
+            }
+        }
+
+        return ['omekaLogFile' => $path];
+    }
+
+    private function getPostedMaintenanceLogName(): string
+    {
+        $logName = $this->getPostedLogName();
+        if (!array_key_exists($logName, $this->getMaintainableLogs())) {
+            throw new Omeka_Controller_Exception_403(__('Server logs cannot be cleared or trimmed here. Use server log rotation.'));
+        }
+        return $logName;
+    }
+
+    private function requirePausedWriters(): void
+    {
+        if ($this->getRequest()->getPost('writers_paused') !== '1') {
+            throw new Omeka_Controller_Exception_403(__('Pause all application log writers and confirm this before clearing or trimming logs.'));
         }
     }
 
