@@ -25,6 +25,30 @@ Requires Omeka Classic 2.2.2 or later for session CSRF protection.
 1. After configuration, navigate to the **Backend Logs** section in the Omeka backend panel.
 2. Clear, trim, and test operations submit protected POST forms. Clearing a single log or all logs opens a confirmation page; choose **Cancel** to return without clearing anything.
 
+## Log maintenance
+
+Pause all log writers before clearing or trimming. Advisory locks cannot stop writers that do not honor locks, including Omeka's default logger. Use server-managed rotation for logs that must remain active, especially Apache logs.
+
+Maintenance locks the original without truncating it, prepares a private replacement in the same directory, checks reads, writes and flushes, and preserves Unix ownership, group and permissions before replacing the original. The file and its directory must be writable, and the web process must be able to preserve ownership and group. Missing files, symbolic links and stream URLs are rejected. Contention and observed writes or rotation abort the operation. Failed preparation leaves the original intact; maintenance errors appear in the UI without being written back into the target log.
+
+Trimming keeps the last 25 physical lines with their original blank lines, indentation and line endings, including an unterminated final line. It can cut an entry that spans the 25-line boundary. Clearing produces a zero-byte file.
+
+## Regression checks
+
+Run the filesystem checks as an unprivileged user:
+
+```sh
+php tests/maintenance.php
+```
+
+Run controller, CSRF and rendered-form checks against an Omeka installation with the PHP DOM extension:
+
+```sh
+OMEKA_DIR=/path/to/omeka php tests/security.php
+```
+
+Both suites use temporary log files. They do not connect to the database or modify configured application logs.
+
 ## Contributing
 
 Contributions are welcome! Please feel free to submit a pull request or open an issue if you encounter a bug or have a feature request.

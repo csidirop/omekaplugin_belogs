@@ -57,8 +57,9 @@ class BackendLogsSecurityRequest extends Zend_Controller_Request_Http
 class BackendLogsSecurityHelpers
 {
     public $redirects = [];
+    public $messages = [];
     public function redirector(...$args) { $this->redirects[] = $args; }
-    public function flashMessenger(...$args) {}
+    public function flashMessenger(...$args) { $this->messages[] = $args; }
 }
 
 class BackendLogsSecurityController extends BackendLogs_IndexController
@@ -214,9 +215,10 @@ try {
         $controller = securityController('POST', $post + ['confirm' => '1']);
         $controller->{$action . 'Action'}();
         $after = snapshot();
-        check(strpos($after['omekaLogFile'], 'line ') === false, 'Confirmed clear did not clear the selected log.');
-        check($action === 'clearLogs' ? strpos($after['apacheErrorLogFile'], 'line ') === false : $after['apacheErrorLogFile'] === $before['apacheErrorLogFile'],
+        check($after['omekaLogFile'] === '', 'Confirmed clear did not clear the selected log to zero bytes.');
+        check($action === 'clearLogs' ? $after['apacheErrorLogFile'] === '' : $after['apacheErrorLogFile'] === $before['apacheErrorLogFile'],
             'Confirmed clear modified the wrong logs.');
+        check($controller->helpers->messages[0][1] === 'success', 'Confirmed clear did not report success.');
         check(count($controller->helpers->redirects) === 1, 'Confirmed clear did not redirect.');
     }
 
@@ -232,6 +234,7 @@ try {
             'Valid trim did not retain the last 25 lines.');
         check($action === 'trimLogs' ? substr_count($after['apacheErrorLogFile'], "\n") === 25 : $after['apacheErrorLogFile'] === $before['apacheErrorLogFile'],
             'Trim modified the wrong logs.');
+        check($controller->helpers->messages[0][1] === 'success', 'Valid trim did not report success.');
     }
 
     foreach (array_keys($testPaths) as $logName) {
@@ -257,6 +260,40 @@ try {
                 check(snapshot() === $before, 'Invalid target changed a log.');
             }
         }
+    }
+
+    // Maintenance errors must not be reported as success or written into logs.
+    foreach (['clearLog', 'clearLogs', 'trimLog', 'trimLogs'] as $action) {
+        resetLogs();
+        $before = snapshot();
+        $locks = [];
+        foreach ($testPaths as $path) {
+            $lock = fopen($path, 'r+b');
+            flock($lock, LOCK_EX);
+            $locks[] = $lock;
+        }
+        try {
+            $controller = securityController('POST', [
+                'csrf_token' => $token, 'log' => 'omekaLogFile', 'confirm' => '1',
+            ]);
+            $controller->{$action . 'Action'}();
+            check(snapshot() === $before, 'Failed maintenance changed a log.');
+            $statuses = array_column($controller->helpers->messages, 1);
+            check($statuses && array_unique($statuses) === ['error'], 'Failed maintenance reported success.');
+        } finally {
+            foreach ($locks as $lock) { fclose($lock); }
+        }
+    }
+
+    $applicationPath = $testPaths['omekaLogFile'];
+    $testPaths['omekaLogFile'] = $applicationPath . '.missing';
+    try {
+        $controller = securityController('POST', ['csrf_token' => $token, 'log' => 'omekaLogFile']);
+        $controller->trimLogAction();
+        check(!file_exists($testPaths['omekaLogFile']) && $controller->helpers->messages[0][1] === 'error',
+            'Missing application log was created or reported as a successful trim.');
+    } finally {
+        $testPaths['omekaLogFile'] = $applicationPath;
     }
 
     // Render the actual viewer templates and inspect their form controls.
