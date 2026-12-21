@@ -34,6 +34,18 @@ After upgrading, reselect any additional roles that need log access. The current
 2. Clear, trim, and test operations submit protected POST forms. Clearing a single log or all logs opens a confirmation page; choose **Cancel** to return without clearing anything.
 3. Each viewer shows readability, file size, and last modification time on one line. With JavaScript enabled, readable log panes open at the bottom; scroll up to inspect earlier content.
 
+## Screenshots
+
+Example views with demonstration data.
+
+### Log viewer
+
+![Log viewer showing file metadata, maintenance controls, and multiline log entries](docs/screenshots/log-view.png)
+
+### Configuration
+
+![Configuration page showing logging diagnostics, log paths, and role access settings](docs/screenshots/configuration.png)
+
 ## Contributing
 
 Contributions are welcome! Please feel free to submit a pull request or open an issue if you encounter a bug or have a feature request.
