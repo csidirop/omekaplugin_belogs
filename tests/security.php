@@ -259,6 +259,35 @@ try {
         }
     }
 
+    // Viewer targets must be configured names, never arbitrary paths or malformed values.
+    resetLogs();
+    $before = snapshot();
+    foreach ([null, '', 'unknown', '../application/logs/errors.log', $testPaths['omekaLogFile'], [], ['omekaLogFile'], 123, false] as $logName) {
+        $controller = securityController('GET', []);
+        $controller->getRequest()->setParam('log', $logName);
+        try {
+            $controller->viewAction();
+            throw new RuntimeException('Invalid viewer log target accepted.');
+        } catch (Omeka_Controller_Exception_404 $e) {
+            check(!isset($controller->view->logs), 'Invalid viewer target exposed log content.');
+            check(snapshot() === $before && !$controller->helpers->redirects && $controller->rendered === null,
+                'Invalid viewer target changed logs, redirected, or rendered a page.');
+        }
+    }
+
+    // Valid viewer targets still show only the selected log, with escaped content.
+    foreach ($testPaths as $logName => $path) {
+        resetLogs();
+        file_put_contents($path, '<script>example</script> & log content' . "\n", FILE_APPEND);
+        $before = snapshot();
+        $controller = securityController('GET', []);
+        $controller->getRequest()->setParam('log', $logName);
+        $controller->viewAction();
+        check($controller->view->logs === [$logName => htmlspecialchars($before[$logName])],
+            'Viewer must show only the selected log and escape its content.');
+        check(snapshot() === $before, 'Viewing a log changed its contents.');
+    }
+
     // Render the actual viewer templates and inspect their form controls.
     resetLogs();
     $controller = securityController('GET', []);

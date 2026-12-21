@@ -52,14 +52,18 @@ class BackendLogs_IndexController extends Omeka_Controller_AbstractActionControl
     }
 
     /**
-     * Browse the imports.
+     * Display a configured log.
      */
     public function viewAction()
     {
-        $this->view->csrf = new Omeka_Form_SessionCsrf;
         $logName = $this->getRequest()->getParam('log');
-        $filename = ((array)json_decode(get_option('belogs_logPaths')))[$logName] ;
-        $this->getLog($filename, $logName);
+        $paths = (array)json_decode(get_option('belogs_logPaths'), true);
+        if (!is_string($logName) || !array_key_exists($logName, $paths)) {
+            throw new Omeka_Controller_Exception_404(__('Log not found.'));
+        }
+
+        $this->view->csrf = new Omeka_Form_SessionCsrf;
+        $this->getLog($paths[$logName], $logName);
     }
 
     /**
