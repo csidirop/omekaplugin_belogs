@@ -7,6 +7,7 @@ This is an Omeka Classic plugin for viewing and maintaining backend logs.
 - [config-form.php](views/admin/config-form.php): admin settings and logging diagnostics.
 - [views/admin/index/](views/admin/index/): log overview, individual viewer, and clear confirmation templates.
 - [nav.php](views/admin/common/nav.php): log navigation.
+- [BackendLogsLogLabel.php](views/helpers/BackendLogsLogLabel.php): shared display labels for configured log keys.
 - [belogs.css](views/admin/css/belogs.css): admin log viewer styles.
 - [security.php](tests/security.php): request protection and rendered-form regression checks.
 - [configuration.php](tests/configuration.php): submitted-path validation and diagnostic read-failure checks.

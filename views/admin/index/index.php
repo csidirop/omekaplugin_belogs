@@ -6,11 +6,10 @@
     echo flash();
 ?>
 
-<div class="pagination"><?php echo pagination_links(); ?></div>
 <?php echo $this->partial('common/nav.php');?>
 
-<h2>Overview</h2>
-<p>Here you can view various omeka related logs.</p>
+<h2><?php echo __('Overview'); ?></h2>
+<p><?php echo __('View the configured Omeka and server logs.'); ?></p>
 
 <div class="belogs-actions">
     <form method="post" action="<?php echo html_escape(url('backend-logs/index/clear-logs')); ?>">
@@ -26,15 +25,11 @@
 <div>
     <?php foreach ($this->logs as $logName => $log) : ?>
         <div class=set>
-            <div class="title"><h3>Logtype: <?php echo $logName ?> : </h3></div>
+            <div class="title"><h3><?php echo html_escape($this->backendLogsLogLabel($logName)); ?></h3></div>
             <pre class='short'> <?php echo $log ?></pre><br>
         </div>
     <?php endforeach; ?>
 </div>
-
-<div class="search-filters"><?php echo item_search_filters();?></div>
-
-<div class="pagination"><?php echo pagination_links(); ?></div>
 
 <?php
     echo foot();

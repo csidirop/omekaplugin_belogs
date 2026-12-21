@@ -42,7 +42,7 @@ function foot() { return '<footer></footer>'; }
 function flash() { return ''; }
 function pagination_links() { return ''; }
 function item_search_filters() { return ''; }
-function nav($items, $name) { return ''; }
+function nav($items, $name) { $GLOBALS['testNavigation'] = $items; return ''; }
 
 class BackendLogsSecurityRequest extends Zend_Controller_Request_Http
 {
@@ -79,6 +79,8 @@ class BackendLogsSecurityController extends BackendLogs_IndexController
         $this->setRequest($request);
         $this->setResponse($response);
         $this->view = new Zend_View(['scriptPath' => dirname(__DIR__) . '/views/admin']);
+        // Omeka registers plugin helpers automatically; this isolated view needs the same path.
+        $this->view->addHelperPath(dirname(__DIR__) . '/views/helpers', 'BackendLogs_View_Helper');
         Zend_Controller_Action_HelperBroker::getStaticHelper('viewRenderer')->setView($this->view);
         $this->_helper = $this->helpers = new BackendLogsSecurityHelpers;
     }
@@ -308,6 +310,44 @@ try {
     checkForms($html, ['clear-log', 'trim-log', 'test-log'], $token);
     check(formsIn($html)->query('//form/input[@name="log" and @value="omekaLogFile"]')->length === 3,
         'Single-log forms must preserve their target.');
+
+    // Display labels must not turn custom keys into HTML or change submitted targets.
+    $originalPaths = $testPaths;
+    try {
+        $customName = 'Custom <script>alert("log")</script>';
+        $testPaths[$customName] = $testPaths['omekaLogFile'];
+        $before = snapshot();
+        $controller = securityController('GET', []);
+        $controller->indexAction();
+        $html = $controller->view->render('index/index.php');
+        check(strpos($html, html_escape($customName)) !== false && strpos($html, $customName) === false,
+            'Custom overview labels must be escaped.');
+        $customNavigation = end($GLOBALS['testNavigation']);
+        check($customNavigation['label'] === $customName && $customNavigation['params']['log'] === $customName,
+            'Custom navigation must preserve its label text and configured target.');
+        $testConfigView = $controller->view;
+        $html = $testConfigView->render('config-form.php');
+        check(strpos($html, html_escape($customName)) !== false && strpos($html, $customName) === false,
+            'Custom configuration labels must be escaped.');
+
+        $controller = securityController('GET', []);
+        $controller->getRequest()->setParam('log', $customName);
+        $controller->viewAction();
+        $html = $controller->view->render('index/view.php');
+        check(strpos($html, $customName) === false, 'Custom viewer labels must be escaped.');
+        checkForms($html, ['clear-log', 'trim-log'], $token);
+        foreach (formsIn($html)->query('//input[@name="log"]') as $input) {
+            check($input->getAttribute('value') === $customName, 'Display labels must not alter form targets.');
+        }
+
+        $controller = securityController('POST', ['csrf_token' => $token, 'log' => $customName]);
+        $controller->clearLogAction();
+        check(strpos($controller->rendered, html_escape($customName)) !== false && strpos($controller->rendered, $customName) === false,
+            'Custom confirmation labels must be escaped.');
+        check(snapshot() === $before, 'Rendering custom log labels must not change any logs.');
+    } finally {
+        $testPaths = $originalPaths;
+    }
 
     // Status checks use real files and render the actual configuration form.
     $originalPaths = $testPaths;

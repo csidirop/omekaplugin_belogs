@@ -3,7 +3,7 @@
     // Build nav array: first tab is 'Overview' all other log tabs are build dynamically from the config
     $navArray = array(
         array(
-            'label' => 'Overview',
+            'label' => __('Overview'),
             'action' => 'index',
             'module' => 'backend-logs',
         )
@@ -11,7 +11,7 @@
     foreach (json_decode(get_option('belogs_logPaths')) as $log => $path) {
         if(isset($path)){
             array_push($navArray, array(
-                'label' => $log,
+                'label' => $this->backendLogsLogLabel($log),
                 'action' => 'view',
                 'module' => 'backend-logs',
                 'params' => array('log' => $log),

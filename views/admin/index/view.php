@@ -8,11 +8,10 @@
 
 <?php echo $this->partial('common/nav.php');?>
 
-<h2>Logview</h2>
+<h2><?php echo __('Log viewer'); ?></h2>
 
 <div>
-    <!-- <?php // if (!isset($this->logs)) {  $this->_helper->redirector('index', 'index'); }; ?> -->
-    <?php foreach ($this->logs as $logName => $log) : ?> <!-- There should be only on element in the array -->
+    <?php foreach ($this->logs as $logName => $log) : ?>
         <div class="belogs-actions">
             <form method="post" action="<?php echo html_escape(url('backend-logs/index/clear-log')); ?>">
                 <?php echo $this->csrf; ?>
@@ -34,8 +33,10 @@
         </div>
 
         <div>
-            <div class="title"><h3>Logtype: <?php echo $logName ?> : </h3></div>
+            <div class="title"><h3><?php echo html_escape($this->backendLogsLogLabel($logName)); ?></h3></div>
             <pre class='full'> <?php echo $log ?></pre><br>
         </div>
     <?php endforeach; ?>
 </div>
+
+<?php echo foot(); ?>

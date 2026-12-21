@@ -12,7 +12,7 @@
 <?php if ($this->clearAll): ?>
     <p><?php echo __('This will permanently clear all configured logs. This cannot be undone.'); ?></p>
 <?php else: ?>
-    <p><?php echo html_escape(__('This will permanently clear the log "%s". This cannot be undone.', $this->logName)); ?></p>
+    <p><?php echo html_escape(__('This will permanently clear the log "%s". This cannot be undone.', $this->backendLogsLogLabel($this->logName))); ?></p>
 <?php endif; ?>
 
 <form method="post" action="<?php echo html_escape(url('backend-logs/index/' . $action)); ?>">
