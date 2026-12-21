@@ -9,6 +9,7 @@ This is an Omeka Classic plugin for viewing and maintaining backend logs.
 - [nav.php](views/admin/common/nav.php): log navigation.
 - [belogs.css](views/admin/css/belogs.css): admin log viewer styles.
 - [security.php](tests/security.php): request protection and rendered-form regression checks.
+- [configuration.php](tests/configuration.php): submitted-path validation and diagnostic read-failure checks.
 - [plugin.ini](plugin.ini): plugin metadata and Omeka compatibility.
 - [.gitattributes](.gitattributes): files excluded from release archives.
 - [README.md](README.md): installation, usage, and configuration.
@@ -21,6 +22,12 @@ forms, run the regression checks against an Omeka Classic installation:
 
 ```sh
 OMEKA_DIR=/path/to/omeka php tests/security.php
+```
+
+For changes to settings validation or diagnostic file reads, run:
+
+```sh
+OMEKA_DIR=/path/to/omeka php tests/configuration.php
 ```
 
 Use temporary log files for tests. Do not clear, trim, or write test entries to

@@ -72,15 +72,29 @@ class BackendLogsPlugin extends Omeka_Plugin_AbstractPlugin
 
     /**
      * Process the configuration form submission.
+     *
+     * @throws Omeka_Validate_Exception When a submitted path cannot be saved safely.
      */
     public function hookConfig($args): void
     {
-        // Set log paths:
+        // Validate every supplied path before saving. Omitted fields keep their saved values.
         $logPaths = json_decode(get_option('belogs_logPaths'), true);
         foreach ($logPaths as $option => $path) {
+            if (!array_key_exists($option, $args['post'])) {
+                continue;
+            }
+            if (!is_string($args['post'][$option]) || strpos($args['post'][$option], "\0") !== false) {
+                throw new Omeka_Validate_Exception(__('Enter a valid file path for "%s".', $option));
+            }
             $logPaths[$option] = trim($args['post'][$option]);
         }
-        set_option('belogs_logPaths', json_encode($logPaths));
+
+        // Invalid text must not replace the saved configuration with failed JSON output.
+        $encodedPaths = json_encode($logPaths);
+        if ($encodedPaths === false) {
+            throw new Omeka_Validate_Exception(__('Log paths must contain valid UTF-8 text.'));
+        }
+        set_option('belogs_logPaths', $encodedPaths);
 
         // Set ACL:
         $rolesArr = $this->generateRolesArray();
@@ -161,12 +175,15 @@ class BackendLogsPlugin extends Omeka_Plugin_AbstractPlugin
      */
     private function checkLogSetting($filePath, $needle, $antiNeedle = ''): bool {
         // Return false if the file does not exist or cannot be read
-        if (!is_readable($filePath)) {
+        if (!is_file($filePath) || !is_readable($filePath)) {
             return false;
         }
 
-        // Check if the specific line exists in the file
-        $fileContents = file_get_contents($filePath);
+        // A file can become unavailable after the checks above; report a failed check.
+        $fileContents = @file_get_contents($filePath);
+        if ($fileContents === false) {
+            return false;
+        }
         if (!empty($antiNeedle) && (strpos($fileContents, $antiNeedle) !== false)) {
             return false;
         }
