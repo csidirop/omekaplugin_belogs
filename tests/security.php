@@ -37,6 +37,7 @@ function debug($message) { throw new RuntimeException($message); }
 function html_escape($value) { return htmlspecialchars($value, ENT_QUOTES, 'UTF-8'); }
 function url($path) { return '/admin/' . $path; }
 function queue_css_file($name) {}
+function queue_js_file($name) {}
 function head($options) { return '<h1>' . $options['title'] . '</h1>'; }
 function foot() { return '<footer></footer>'; }
 function flash() { return ''; }
@@ -290,11 +291,16 @@ try {
         resetLogs();
         file_put_contents($path, '<script>example</script> & log content' . "\n", FILE_APPEND);
         $before = snapshot();
+        $modified = 946684800;
+        touch($path, $modified);
         $controller = securityController('GET', []);
         $controller->getRequest()->setParam('log', $logName);
         $controller->viewAction();
         check($controller->view->logs === [$logName => htmlspecialchars($before[$logName])],
             'Viewer must show only the selected log and escape its content.');
+        check($controller->view->logMetadata[$logName] === [
+            'size' => strlen($before[$logName]), 'modified' => $modified, 'status' => 'Readable', 'loaded' => true,
+        ], 'Readable log metadata must describe the selected file.');
         check(snapshot() === $before, 'Viewing a log changed its contents.');
     }
 
@@ -352,22 +358,32 @@ try {
     // Status checks use real files and render the actual configuration form.
     $originalPaths = $testPaths;
     try {
-        file_put_contents($originalPaths['omekaLogFile'], '<script>example</script> & log content');
+        $readableContent = '<script>example</script> & log content';
+        file_put_contents($originalPaths['omekaLogFile'], $readableContent);
+        $modified = 946684800;
+        touch($originalPaths['omekaLogFile'], $modified);
+        touch($originalPaths['apacheErrorLogFile'], $modified);
+        $readableMetadata = ['size' => strlen($readableContent), 'modified' => $modified, 'status' => 'Readable', 'loaded' => true];
+        $unreadableSize = strlen(file_get_contents($originalPaths['apacheErrorLogFile']));
         $missingPath = $originalPaths['omekaLogFile'] . '-missing-<example>';
         $cases = [
-            'readableLog' => [$originalPaths['omekaLogFile'], 'File is readable', '&lt;script&gt;example&lt;/script&gt; &amp; log content'],
-            'missingLog' => [$missingPath, 'File not found', 'Log file not found: ' . htmlspecialchars($missingPath)],
-            'directoryLog' => [sys_get_temp_dir(), 'Path is not a regular file', 'Log path is not a regular file: ' . htmlspecialchars(sys_get_temp_dir())],
+            'readableLog' => [$originalPaths['omekaLogFile'], 'File is readable', '&lt;script&gt;example&lt;/script&gt; &amp; log content', $readableMetadata],
+            'missingLog' => [$missingPath, 'File not found', 'Log file not found: ' . htmlspecialchars($missingPath),
+                ['size' => null, 'modified' => null, 'status' => 'Missing', 'loaded' => false]],
+            'directoryLog' => [sys_get_temp_dir(), 'Path is not a regular file', 'Log path is not a regular file: ' . htmlspecialchars(sys_get_temp_dir()),
+                ['size' => null, 'modified' => null, 'status' => 'Not a regular file', 'loaded' => false]],
         ];
         foreach (['', null, 123, ['invalid'], "invalid\0path"] as $index => $path) {
-            $cases['invalidLog' . $index] = [$path, 'Invalid file path', 'Invalid log file path.'];
+            $cases['invalidLog' . $index] = [$path, 'Invalid file path', 'Invalid log file path.',
+                ['size' => null, 'modified' => null, 'status' => 'Invalid path', 'loaded' => false]];
         }
 
         chmod($originalPaths['apacheErrorLogFile'], 0000);
         clearstatcache();
         if (!is_readable($originalPaths['apacheErrorLogFile'])) {
             $cases['unreadableLog'] = [$originalPaths['apacheErrorLogFile'], 'File is not readable',
-                'Log file is not readable: ' . htmlspecialchars($originalPaths['apacheErrorLogFile'])];
+                'Log file is not readable: ' . htmlspecialchars($originalPaths['apacheErrorLogFile']),
+                ['size' => $unreadableSize, 'modified' => $modified, 'status' => 'Not readable', 'loaded' => false]];
         } else {
             fwrite(STDERR, "Skipping unreadable-file check: run as an unprivileged user to test file permissions.\n");
         }
@@ -379,11 +395,15 @@ try {
         $controller = securityController('GET', []);
         $controller->indexAction();
         $overviewLogs = $controller->view->logs;
-        $controller->view->render('index/index.php');
+        $overviewMetadata = $controller->view->logMetadata;
+        $overviewHtml = $controller->view->render('index/index.php');
+        check(formsIn($overviewHtml)->query('//pre[@data-belogs-scroll="newest"]')->length === 1,
+            'Only successfully loaded logs may scroll to the newest entries.');
         $testConfigView = $controller->view;
         $xpath = formsIn($testConfigView->render('config-form.php'));
         foreach ($cases as $logName => $case) {
             check($overviewLogs[$logName] === $case[2], 'Incorrect overview file status for ' . $logName . '.');
+            check($overviewMetadata[$logName] === $case[3], 'Incorrect overview metadata for ' . $logName . '.');
             $status = $xpath->query('//label[@for="' . $logName . '"]/following-sibling::div/p')->item(0);
             check($status !== null && trim($status->textContent) === $case[1],
                 'Incorrect configuration file status for ' . $logName . ': ' . ($status === null ? 'missing' : trim($status->textContent)));
@@ -391,15 +411,34 @@ try {
             $controller->getRequest()->setParam('log', $logName);
             $controller->viewAction();
             check($controller->view->logs === [$logName => $case[2]], 'Incorrect individual viewer file status for ' . $logName . '.');
-            $controller->view->render('index/view.php');
+            check($controller->view->logMetadata[$logName] === $case[3], 'Incorrect viewer metadata for ' . $logName . '.');
+            $viewer = formsIn($controller->view->render('index/view.php'));
+            check($viewer->query('//pre[@data-belogs-scroll="newest"]')->length === ($case[3]['loaded'] ? 1 : 0),
+                'Viewer scrolling must not hide a file error.');
+            $time = $viewer->query('//time')->item(0);
+            if ($case[3]['modified'] === null) {
+                check($time === null && $viewer->query('//span[normalize-space(.)="Unavailable"]')->length === 2,
+                    'Missing metadata must display unavailable values.');
+            } else {
+                check($time !== null && $time->getAttribute('datetime') === gmdate('c', $case[3]['modified']),
+                    'Modification time must include an unambiguous timezone.');
+            }
         }
 
         // An existing zero-byte log is readable and displays empty content.
         file_put_contents($originalPaths['omekaLogFile'], '');
+        touch($originalPaths['omekaLogFile'], 0);
         $controller = securityController('GET', []);
         $controller->getRequest()->setParam('log', 'readableLog');
         $controller->viewAction();
         check($controller->view->logs === ['readableLog' => ''], 'Empty files must remain valid logs.');
+        check($controller->view->logMetadata['readableLog'] === [
+            'size' => 0, 'modified' => 0, 'status' => 'Readable', 'loaded' => true,
+        ], 'Zero-byte files and epoch timestamps must not be treated as unavailable.');
+        $viewer = formsIn($controller->view->render('index/view.php'));
+        check($viewer->query('//span[normalize-space(.)="0.000 KB"]')->length === 1
+            && $viewer->query('//time[@datetime="1970-01-01T00:00:00+00:00"]')->length === 1,
+            'The viewer must display real zero-valued metadata.');
     } finally {
         chmod($originalPaths['apacheErrorLogFile'], 0600);
         $testPaths = $originalPaths;

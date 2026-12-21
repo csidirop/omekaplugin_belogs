@@ -27,6 +27,20 @@ pre.full {
     margin: 0;
 }
 
+.belogs-file-metadata {
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 1.5em;
+    margin: 0.5em 0;
+    font-size: 0.875em;
+    white-space: nowrap;
+    overflow-x: auto;
+}
+
+.belogs-file-metadata > span {
+    flex: 0 0 auto;
+}
+
 div.set {
     border: 1px solid #d8d8d8;
     padding: 0px 15px 0px 15px;
