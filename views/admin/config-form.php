@@ -2,45 +2,47 @@
     $view = get_view();
 ?>
 
-<h2><?= __('Check Logging Configuration') ?></h2>
-<p>To troubleshoot issues in Omeka Classic, you can enable error messages by editing configuration files. More information at the <a href="https://omeka.org/classic/docs/Troubleshooting/Retrieving_Error_Messages/" target="_blank">Omeka Classic Troubleshooting Guide</a>.</p>
+<h2><?= __('Logging and Error Display') ?></h2>
+<p><?php echo __('Browser error display and file logging are configured separately. See the'); ?> <a href="https://omeka.org/classic/docs/Troubleshooting/Retrieving_Error_Messages/" target="_blank"><?php echo __('Omeka Classic Troubleshooting Guide'); ?></a>.</p>
 <div class="field">
     <table id="table">
         <tbody>
             <tr>
                 <td>
-                    <div style="display: flex; align-items: center;"><label>Setting 1: </label><span class="indicator <?php echo ((array)json_decode(get_option('belogs_settingCheck'), true))['belogs_setting1'] ? 'green' : 'red'; ?>"></span></div>
+                    <div style="display: flex; align-items: center;"><label><?php echo __('Development error display: '); ?></label><span class="indicator <?php echo ((array)json_decode(get_option('belogs_settingCheck'), true))['belogs_setting1'] ? 'green' : 'red'; ?>"></span></div>
                     <code>SetEnv APPLICATION_ENV development</code>
                 </td>
                 <td>
-                    <div style="display: flex; align-items: center;"><label>Setting 2: </label><span class="indicator <?php echo ((array)json_decode(get_option('belogs_settingCheck'), true))['belogs_setting2'] ? 'green' : 'red'; ?>"></span></div>
+                    <div style="display: flex; align-items: center;"><label><?php echo __('403/404 exception details: '); ?></label><span class="indicator <?php echo ((array)json_decode(get_option('belogs_settingCheck'), true))['belogs_setting2'] ? 'green' : 'red'; ?>"></span></div>
                     <code>debug.exceptions = true</code>
                 </td>
                 <td>
-                    <div style="display: flex; align-items: center;"><label>Setting 3: </label><span class="indicator <?php echo ((array)json_decode(get_option('belogs_settingCheck'), true))['belogs_setting3'] ? 'green' : 'red'; ?>"></span></div>
+                    <div style="display: flex; align-items: center;"><label><?php echo __('DEBUG log verbosity: '); ?></label><span class="indicator <?php echo ((array)json_decode(get_option('belogs_settingCheck'), true))['belogs_setting3'] ? 'green' : 'red'; ?>"></span></div>
                     <code>log.priority = Zend_Log::DEBUG</code>
                 </td>
             </tr>
             <tr>
                 <td>
                     <p class="explanation">
-                        <?php echo __('Uncomment the line <code>#SetEnv APPLICATION_ENV development</code> in the <code>.htaccess</code> file in the root directory to display robust error messages.'); ?>
+                        <?php echo __('Uncomment <code>#SetEnv APPLICATION_ENV development</code> in the root <code>.htaccess</code> file to display detailed errors in the browser during troubleshooting.'); ?>
                     </p>
                 </td>
                 <td>
                     <p class="explanation">
-                        <?php echo __('Open <code>application/config/config.ini</code>, and change the value of <code>debug.exceptions</code> to <code>true</code>.'); ?>
+                        <?php echo __('Set <code>debug.exceptions = true</code> in <code>application/config/config.ini</code> to show exception details for 403 and 404 errors during troubleshooting.'); ?>
                     </p>
                 </td>
                 <td>
                     <p class="explanation">
-                        <?php echo __('The minimum priority level of messages that should be logged.'); ?>
+                        <?php echo __('Controls which message severities are recorded when logging is enabled. DEBUG includes debug messages and higher-severity messages. Other priority levels can also produce logs.'); ?>
                     </p>
                 </td>
             </tr>
         </tbody>
     </table>
 </div>
+
+<p class="explanation"><?php echo __('Omeka file logging is enabled separately with <code>log.errors = true</code> in <code>application/config/config.ini</code> and requires a log file writable by the web server. Development error display is not required for logging. The indicators above check the listed configuration text; they do not verify that logging is enabled or that messages are being written.'); ?></p>
 
 <h2><?= __('Configure Log Paths') ?></h2>
 
