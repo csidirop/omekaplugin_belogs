@@ -44,17 +44,32 @@
 
 <h2><?= __('Configure Log Paths') ?></h2>
 
-<?php foreach ((array)json_decode(get_option('belogs_logPaths')) as $option => $path): ?>
+<?php foreach ((array)json_decode(get_option('belogs_logPaths')) as $option => $path):
+    $readable = false;
+    $validPath = is_string($path) && strpos($path, "\0") === false;
+    if (!$validPath || $path === '') {
+        $status = __('Invalid file path');
+    } elseif (!file_exists($path)) {
+        $status = __('File not found');
+    } elseif (!is_file($path)) {
+        $status = __('Path is not a regular file');
+    } elseif (!is_readable($path)) {
+        $status = __('File is not readable');
+    } else {
+        $readable = true;
+        $status = __('File is readable');
+    }
+?>
     <div class="field">
         <div class="two columns alpha">
             <?php echo $view->formLabel($option, $option); ?>
-            <div><p class="explanation" style= <?php echo file_exists($path) ? '> File exists' : '"color: darkred;">File not found' ?> </p></div>
+            <div><p class="explanation" style="<?php echo $readable ? '' : 'color: darkred;'; ?>"><?php echo html_escape($status); ?></p></div>
         </div>
         <div class="inputs five columns omega">
             <p class="explanation">
                 <?php echo __('Path to the file:'); ?>
             </p>
-            <?php echo $view->formText($option, $path); ?>
+            <?php echo $view->formText($option, $validPath ? $path : ''); ?>
         </div>
     </div>
 <?php endforeach; ?>

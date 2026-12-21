@@ -21,7 +21,15 @@ set_error_handler(function ($severity, $message, $file, $line) {
 
 // Isolate application services from the real database and logs.
 function __($message, ...$args) { return $args ? vsprintf($message, $args) : $message; }
-function get_option($name) { return json_encode($GLOBALS['testPaths']); }
+function get_option($name) {
+    $options = [
+        'belogs_logPaths' => $GLOBALS['testPaths'],
+        'belogs_rolesACL' => ['super' => true],
+        'belogs_settingCheck' => ['belogs_setting1' => false, 'belogs_setting2' => false, 'belogs_setting3' => false],
+    ];
+    return json_encode($options[$name]);
+}
+function get_view() { return $GLOBALS['testConfigView']; }
 function _log($message, $priority) {
     file_put_contents($GLOBALS['testPaths']['omekaLogFile'], $message . "\n", FILE_APPEND);
 }
@@ -300,6 +308,62 @@ try {
     checkForms($html, ['clear-log', 'trim-log', 'test-log'], $token);
     check(formsIn($html)->query('//form/input[@name="log" and @value="omekaLogFile"]')->length === 3,
         'Single-log forms must preserve their target.');
+
+    // Status checks use real files and render the actual configuration form.
+    $originalPaths = $testPaths;
+    try {
+        file_put_contents($originalPaths['omekaLogFile'], '<script>example</script> & log content');
+        $missingPath = $originalPaths['omekaLogFile'] . '-missing-<example>';
+        $cases = [
+            'readableLog' => [$originalPaths['omekaLogFile'], 'File is readable', '&lt;script&gt;example&lt;/script&gt; &amp; log content'],
+            'missingLog' => [$missingPath, 'File not found', 'Log file not found: ' . htmlspecialchars($missingPath)],
+            'directoryLog' => [sys_get_temp_dir(), 'Path is not a regular file', 'Log path is not a regular file: ' . htmlspecialchars(sys_get_temp_dir())],
+        ];
+        foreach (['', null, 123, ['invalid'], "invalid\0path"] as $index => $path) {
+            $cases['invalidLog' . $index] = [$path, 'Invalid file path', 'Invalid log file path.'];
+        }
+
+        chmod($originalPaths['apacheErrorLogFile'], 0000);
+        clearstatcache();
+        if (!is_readable($originalPaths['apacheErrorLogFile'])) {
+            $cases['unreadableLog'] = [$originalPaths['apacheErrorLogFile'], 'File is not readable',
+                'Log file is not readable: ' . htmlspecialchars($originalPaths['apacheErrorLogFile'])];
+        } else {
+            fwrite(STDERR, "Skipping unreadable-file check: run as an unprivileged user to test file permissions.\n");
+        }
+
+        $testPaths = [];
+        foreach ($cases as $logName => $case) {
+            $testPaths[$logName] = $case[0];
+        }
+        $controller = securityController('GET', []);
+        $controller->indexAction();
+        $overviewLogs = $controller->view->logs;
+        $controller->view->render('index/index.php');
+        $testConfigView = $controller->view;
+        $xpath = formsIn($testConfigView->render('config-form.php'));
+        foreach ($cases as $logName => $case) {
+            check($overviewLogs[$logName] === $case[2], 'Incorrect overview file status for ' . $logName . '.');
+            $status = $xpath->query('//label[@for="' . $logName . '"]/following-sibling::div/p')->item(0);
+            check($status !== null && trim($status->textContent) === $case[1],
+                'Incorrect configuration file status for ' . $logName . ': ' . ($status === null ? 'missing' : trim($status->textContent)));
+            $controller = securityController('GET', []);
+            $controller->getRequest()->setParam('log', $logName);
+            $controller->viewAction();
+            check($controller->view->logs === [$logName => $case[2]], 'Incorrect individual viewer file status for ' . $logName . '.');
+            $controller->view->render('index/view.php');
+        }
+
+        // An existing zero-byte log is readable and displays empty content.
+        file_put_contents($originalPaths['omekaLogFile'], '');
+        $controller = securityController('GET', []);
+        $controller->getRequest()->setParam('log', 'readableLog');
+        $controller->viewAction();
+        check($controller->view->logs === ['readableLog' => ''], 'Empty files must remain valid logs.');
+    } finally {
+        chmod($originalPaths['apacheErrorLogFile'], 0600);
+        $testPaths = $originalPaths;
+    }
 } finally {
     ini_set('error_log', $oldErrorLog);
     foreach ($testPaths as $path) {

@@ -36,18 +36,26 @@ class BackendLogs_IndexController extends Omeka_Controller_AbstractActionControl
      */
     private function getLog($filename, $logName): void
     {
-        if (file_exists($filename)) {
-            $logContents = file_get_contents($filename);
-            if (!isset($this->view->logs) || !is_array($this->view->logs)) {
-                $this->view->logs = [];
-            }
+        if (!isset($this->view->logs) || !is_array($this->view->logs)) {
+            $this->view->logs = [];
+        }
+
+        if (!is_string($filename) || $filename === '' || strpos($filename, "\0") !== false) {
+            $this->view->logs[$logName] = __('Invalid log file path.');
+        } elseif (!file_exists($filename)) {
+            $this->view->logs[$logName] = __('Log file not found: ') . htmlspecialchars($filename);
+        } elseif (!is_file($filename)) {
+            $this->view->logs[$logName] = __('Log path is not a regular file: ') . htmlspecialchars($filename);
+        } elseif (!is_readable($filename)) {
+            $this->view->logs[$logName] = __('Log file is not readable: ') . htmlspecialchars($filename);
+        } else {
+            // Permissions or existence can change between the checks and the read.
+            $logContents = @file_get_contents($filename);
             if ($logContents === false) {
-                $this->view->logs[$logName] = "Error reading the log file.";
+                $this->view->logs[$logName] = __('Error reading the log file.');
             } else {
                 $this->view->logs[$logName] = htmlspecialchars($logContents);
             }
-        } else {
-            $this->view->logs[$logName] = "Log file not found: " . htmlspecialchars($filename);
         }
     }
 
